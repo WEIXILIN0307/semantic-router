@@ -63,6 +63,10 @@ global:
 
 `sr_systemone_signal_failover_attempts_total` 按 `deployment`、`stage`（`request` 或 `response`）、`role`（`primary` 或 `backup`）和 `outcome` 统计部署尝试次数。例如，主部署返回 HTTP 503 计入 `outcome="unavailable"`，备用部署返回响应则计入其自身的 `outcome="ok"`。该指标按逻辑尝试计数，包括一次批量调用，但不单独统计其中的每条答案或 HTTP 重试；调用成功仍可能缺少某条规则的答案。
 
+对于已进入自定义信号故障切换准入的远程部署，`sr_systemone_signal_breaker_state{deployment,state}` 按 Router 实例报告当前服务代的状态。当前状态值为 `1`，其余状态为 `0`。状态包括 `closed`、`open` 和 `half_open`。冷却结束后，状态保持 `open`，直到有请求开始探测。`half_open` 表示探测正在进行。
+
+`sr_systemone_signal_breaker_skips_total{deployment}` 统计冷却期间或探测进行期间被拒绝的合并调用。即使批次包含多个状态，一次拒绝也只计一次，且不进入逻辑切换尝试计数。
+
 对于启用故障切换的信号，`vsr_model_runtime_unknown_answers_total{deployment,reason}` 将因缺失答案、答案报错或输入覆盖未知而保持 unknown 的规则归到实际返回响应的部署，包括备用部署。这有意改变了此前备用响应不完整时仍归主部署的标签语义。如果整条链最终以调用错误结束、未取得答案响应，每条未回答的规则仍按最终失败原因在配置的主部署下计数一次；后续有效答案已恢复的尝试失败不会增加该指标。失败关闭日志使用同样的部署归因。单个部署的尝试失败应查看上述尝试计数器，而不是将 unknown 视为尝试失败次数。
 
 ## 信号 {#signals}
