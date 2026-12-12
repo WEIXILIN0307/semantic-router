@@ -7,6 +7,7 @@ import (
 	// endpoints on http.DefaultServeMux, which is exactly the leak the metrics
 	// mux must not inherit.
 	_ "net/http/pprof"
+	"strings"
 	"testing"
 )
 
@@ -26,5 +27,27 @@ func TestMetricsServeMuxDoesNotExposeProfiling(t *testing.T) {
 		if recorder.Code != http.StatusNotFound {
 			t.Fatalf("GET %s on the metrics mux returned %d, want %d", path, recorder.Code, http.StatusNotFound)
 		}
+	}
+}
+
+func TestMetricsServeMuxSamplesCurrentBreakerStates(t *testing.T) {
+	states := map[string]string{"primary": "open"}
+	mux := NewServeMux(NewSystemOneBreakerCollector(func() map[string]string { return states }))
+	scrape := func() string {
+		recorder := httptest.NewRecorder()
+		mux.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+		if recorder.Code != http.StatusOK {
+			t.Fatalf("metrics status = %d", recorder.Code)
+		}
+		return recorder.Body.String()
+	}
+	if body := scrape(); !strings.Contains(body, `sr_systemone_signal_breaker_state{deployment="primary",state="open"} 1`) ||
+		!strings.Contains(body, `sr_systemone_signal_breaker_state{deployment="primary",state="closed"} 0`) {
+		t.Fatal("scrape did not report exactly the supplied active state")
+	}
+	states = map[string]string{"replacement": "closed"}
+	if body := scrape(); strings.Contains(body, `sr_systemone_signal_breaker_state{deployment="primary"`) ||
+		!strings.Contains(body, `sr_systemone_signal_breaker_state{deployment="replacement",state="closed"} 1`) {
+		t.Fatal("scrape did not replace the previous deployment series")
 	}
 }

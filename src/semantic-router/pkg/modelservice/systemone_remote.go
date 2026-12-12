@@ -261,6 +261,18 @@ func (r *RemoteSystemOne) Decide(ctx context.Context, name string, request Reque
 	return decision.response, call.err
 }
 
+// DecisionBreakerStates snapshots deployments that have reached custom-signal
+// failover admission. Each state belongs to this remote client.
+func (r *RemoteSystemOne) DecisionBreakerStates() map[string]string {
+	states := make(map[string]string)
+	for name, deployment := range r.deployments {
+		if state := deployment.breaker.state(); state != "" {
+			states[name] = state
+		}
+	}
+	return states
+}
+
 // ResetCache drops every cached answer, for a generation that takes over
 // this client from the one before it.
 func (r *RemoteSystemOne) ResetCache() {
@@ -322,6 +334,7 @@ func (d *systemOneDeployment) send(ctx context.Context, task *bundleTask) {
 		}
 		attempt, allowed := d.breaker.begin(d.breakerNow())
 		if !allowed {
+			systemOneBreakerSkipsTotal.WithLabelValues(d.name).Inc()
 			task.deliver(nil, ErrDecisionCircuitOpen)
 			return
 		}
